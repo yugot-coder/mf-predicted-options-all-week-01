@@ -23,7 +23,7 @@ trades for a small steady edge rather than a lottery ticket:
   +1.2% equity, brake by flattening at -0.8%; trim half after a
   +0.6% day to protect the split; flatten everything before the
   deadline so no position is marked on a stale close.
-* Fill floor: six tiny 0.1-ETH ATM call round trips early in the race
+* Fill floor: eight tiny 0.1-ETH ATM call round trips early in the race
   (spread cost cents each) guarantee >= 10 window fills even if the
   core is cut early; every order is tagged mf1.<commit8>.<n>.
 
@@ -60,7 +60,7 @@ ETH_CALL = "ETH_USDC-29JAN27-1300-C"    # deep ITM, delta ~0.86
 ETH_ATM = "ETH_USDC-29JAN27-1600-C"     # fill-floor round trips
 US_CALL = "XLF270115C00050000"          # 1 contract, delta exposure ~$4.8k
 CORE = [(BTC_CALL, "0.20"), (ETH_CALL, "2.0")]  # premium ~$2.9k total
-FILL_TRIPS = 6
+FILL_TRIPS = 8
 TAKE_PROFIT = 0.012
 BRAKE = -0.008
 DAY_TRIM = 0.006
@@ -114,7 +114,23 @@ def order(state: dict, symbol: str, side: str, qty: str) -> bool:
         detail = ""
         if isinstance(exc, urllib.error.HTTPError):
             detail = exc.read().decode(errors="replace")[:300]
-        log(f"order refused {side} {qty} {symbol} id={cid}: {exc} {detail}")
+            log(f"order refused {side} {qty} {symbol} id={cid}: {exc} {detail}")
+            return False
+        # The venue sometimes drops the response after accepting the
+        # order; verify by client_order_id before calling it refused,
+        # so a filled order is never duplicated on the next tick.
+        time.sleep(2)
+        try:
+            doc = http_json(f"{API}/v1/orders", auth=True)
+            for item in doc.get("items", []):
+                if item.get("client_order_id") == cid and item.get("status") in (
+                        "filled", "accepted", "partially_filled"):
+                    log(f"{side} {qty} {symbol} id={cid} verified {item['status']} after drop")
+                    state["fills"] += 1
+                    return True
+        except Exception as verify_exc:
+            log(f"order verify failed id={cid}: {verify_exc}")
+        log(f"order refused {side} {qty} {symbol} id={cid}: {exc}")
         return False
     status = (resp.get("order") or {}).get("status", "accepted")
     log(f"{side} {qty} {symbol} id={cid} status={status}")
