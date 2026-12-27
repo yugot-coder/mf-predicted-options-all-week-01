@@ -23,7 +23,7 @@ trades for a small steady edge rather than a lottery ticket:
   +1.2% equity, brake by flattening at -0.8%; trim half after a
   +0.6% day to protect the split; flatten everything before the
   deadline so no position is marked on a stale close.
-* Fill floor: fourteen tiny 0.1-ETH ATM call round trips early in the race
+* Fill floor: thirty tiny 0.1-ETH ATM call round trips early in the race
   (spread cost cents each) guarantee >= 10 window fills even if the
   core is cut early; every order is tagged mf1.<commit8>.<n>.
 
@@ -60,7 +60,7 @@ ETH_CALL = "ETH_USDC-29JAN27-1300-C"    # deep ITM, delta ~0.86
 ETH_ATM = "ETH_USDC-29JAN27-1600-C"     # fill-floor round trips
 US_CALL = "XLF270115C00050000"          # 1 contract, delta exposure ~$4.8k
 CORE = [(BTC_CALL, "0.20"), (ETH_CALL, "2.0")]  # premium ~$2.9k total
-FILL_TRIPS = 14
+FILL_TRIPS = 30
 TAKE_PROFIT = 0.012
 BRAKE = -0.008
 DAY_TRIM = 0.006
@@ -72,13 +72,24 @@ def log(msg: str) -> None:
 
 
 def http_json(url: str, payload: dict | None = None, auth: bool = False) -> dict:
-    data = None if payload is None else json.dumps(payload).encode()
-    headers = {"Accept": "application/json", "User-Agent": UA, "Content-Type": "application/json"}
+    # curl transport: the venue intermittently drops urllib responses
+    # mid-body (IncompleteRead) after accepting an order; curl reads
+    # the same responses reliably.
+    import subprocess
+
+    cmd = ["curl", "-sS", "--max-time", "30", "-H", "Accept: application/json",
+           "-H", f"User-Agent: {UA}", "-H", "Content-Type: application/json",
+           "-w", "\n%{http_code}"]
     if auth:
-        headers["Authorization"] = f"Bearer {KEY}"
-    req = urllib.request.Request(url, data=data, method="GET" if payload is None else "POST", headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode())
+        cmd += ["-H", f"Authorization: Bearer {KEY}"]
+    if payload is not None:
+        cmd += ["-X", "POST", "-d", json.dumps(payload)]
+    cmd.append(url)
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=40)
+    body, _, code = out.stdout.rpartition("\n")
+    if out.returncode != 0 or not code.isdigit() or int(code) >= 400:
+        raise RuntimeError(f"HTTP {code} {url}: {body[:300]} {out.stderr[:200]}")
+    return json.loads(body)
 
 
 def load_state() -> dict:
