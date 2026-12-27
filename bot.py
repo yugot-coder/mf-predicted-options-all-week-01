@@ -110,7 +110,7 @@ def order(state: dict, symbol: str, side: str, qty: str) -> bool:
         return True
     try:
         resp = http_json(f"{API}/v1/orders", body, auth=True)
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError, TimeoutError) as exc:
         detail = ""
         if isinstance(exc, urllib.error.HTTPError):
             detail = exc.read().decode(errors="replace")[:300]
