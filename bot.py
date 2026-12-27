@@ -23,7 +23,7 @@ trades for a small steady edge rather than a lottery ticket:
   +1.2% equity, brake by flattening at -0.8%; trim half after a
   +0.6% day to protect the split; flatten everything before the
   deadline so no position is marked on a stale close.
-* Fill floor: eight tiny 0.1-ETH ATM call round trips early in the race
+* Fill floor: fourteen tiny 0.1-ETH ATM call round trips early in the race
   (spread cost cents each) guarantee >= 10 window fills even if the
   core is cut early; every order is tagged mf1.<commit8>.<n>.
 
@@ -60,7 +60,7 @@ ETH_CALL = "ETH_USDC-29JAN27-1300-C"    # deep ITM, delta ~0.86
 ETH_ATM = "ETH_USDC-29JAN27-1600-C"     # fill-floor round trips
 US_CALL = "XLF270115C00050000"          # 1 contract, delta exposure ~$4.8k
 CORE = [(BTC_CALL, "0.20"), (ETH_CALL, "2.0")]  # premium ~$2.9k total
-FILL_TRIPS = 8
+FILL_TRIPS = 14
 TAKE_PROFIT = 0.012
 BRAKE = -0.008
 DAY_TRIM = 0.006
@@ -110,7 +110,7 @@ def order(state: dict, symbol: str, side: str, qty: str) -> bool:
         return True
     try:
         resp = http_json(f"{API}/v1/orders", body, auth=True)
-    except (urllib.error.HTTPError, urllib.error.URLError, OSError, TimeoutError) as exc:
+    except Exception as exc:  # HTTPError handled below; drops/IncompleteRead verified
         detail = ""
         if isinstance(exc, urllib.error.HTTPError):
             detail = exc.read().decode(errors="replace")[:300]

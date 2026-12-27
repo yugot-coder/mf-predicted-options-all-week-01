@@ -35,7 +35,7 @@ the bot holds a small, steady, long-only book:
   97% of its 7-day mean; flatten at +1.2% (lock in) or -0.8%
   (brake); trim half the BTC core after a +0.6% day; flatten all
   before the deadline.
-- Eight tiny 0.1-ETH ATM round trips early guarantee >= 10 window
+- Fourteen tiny 0.1-ETH ATM round trips early guarantee >= 10 window
   fills; every order is tagged `mf1.<commit8>.<n>`.
 
 ## Run
